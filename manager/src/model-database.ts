@@ -100,7 +100,8 @@ export function connectModelPostgres(url:string):ModelDatabase{
   const parsed=new URL(url);
   if(!['postgres:','postgresql:'].includes(parsed.protocol)||!parsed.hostname||!parsed.username||!parsed.password)throw new Error('Invalid model database configuration');
   // Verify the server certificate even if an incorrectly copied URL requests weaker TLS.
-  return new ModelDatabase(new SQL(url,{max:5,connectionTimeout:20,idleTimeout:30,tls:{rejectUnauthorized:true}}));
+  return new ModelDatabase(new SQL(url,{max:5,connectionTimeout:20,idleTimeout:30,
+    tls:{rejectUnauthorized:true,ca:process.env.MODEL_DATABASE_CA_PEM?.trim() || undefined}}));
 }
 export async function migrateModelSQLite(source:Database,target:ModelDatabase):Promise<void>{
   await target.initialize();
