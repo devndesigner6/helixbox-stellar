@@ -20,6 +20,8 @@ const string=(value:unknown,max:number)=>{if(typeof value!=='string'||!value||Bu
 const schema=(properties:Record<string,unknown>,required:string[]=[])=>({type:'object',properties,required,additionalProperties:false});
 export const MODEL_TOOL_DEFINITIONS=[
   {name:'helixbox_model_catalog',description:'Discover live chat, image and speech models. Listing is free; use a quote to get a fixed USDC price.',inputSchema:schema({search:{type:'string',maxLength:100},kind:{type:'string',enum:['chat','image','voice']}})},
+  {name:'helixbox_model_quote',description:'Prepare a fixed Stellar USDC quote. Ask the person to review and approve it in the paired phone’s Model tools; this tool does not pay.',inputSchema:schema({modelId:{type:'string',maxLength:256},kind:{type:'string',enum:['chat','image','voice']},prompt:{type:'string',maxLength:8000},maxOutputTokens:{type:'integer',minimum:1,maximum:2048},voice:{type:'string',maxLength:120}},['modelId','kind','prompt'])},
+  {name:'helixbox_model_status',description:'Read the status and result for a purchase ID. Never start another purchase to recover a pending payment.',inputSchema:schema({purchaseId:{type:'string'}},['purchaseId'])},
 ];
 async function artifact(job:any,workspace:string) {
   const result=job.result;if(!result?.base64)return job;
@@ -53,16 +55,13 @@ export function createModelToolClient(resolve:()=>ModelToolConnection|null,fetch
       const search=input.search===undefined?'':string(input.search,100).toLowerCase(),catalog=await request('');
       return {paymentsEnabled:catalog.paymentsEnabled,models:catalog.models.filter((m:any)=>(!input.kind||m.kind===input.kind)&&`${m.id} ${m.name}`.toLowerCase().includes(search)).slice(0,20)};
     }
-    if(name==='helixbox_model_mandates')return request('/mandates');
     if(name==='helixbox_model_quote') {
-      const mandateId=id(input.mandateId),modelId=string(input.modelId,256),prompt=string(input.prompt,8000);
-      const {mandates}=await request('/mandates');const mandate=mandates.find((m:any)=>m.id===mandateId&&m.state==='active'&&m.policy.expiresAt>Date.now());
-      if(!mandate?.policy.models.some((m:any)=>m.id===modelId&&m.kind===input.kind))throw new Error('User has not approved this model in an active mandate');
-      const quoted=await request('/quotes',{modelId,kind:input.kind,prompt,consent:true,...input.maxOutputTokens!==undefined?{maxOutputTokens:input.maxOutputTokens}:{},...input.voice!==undefined?{voice:input.voice}:{}});
-      if(BigInt(quoted.terms.amount)>BigInt(mandate.policy.perCallAmount))throw new Error('Quoted price exceeds the user’s per-call cap');return quoted;
+      const modelId=string(input.modelId,256),prompt=string(input.prompt,8000);
+      if(!['chat','image','voice'].includes(String(input.kind)))throw new Error('Invalid model kind');
+      return request('/quotes',{modelId,kind:input.kind,prompt,source:'agent',
+        ...(input.maxOutputTokens!==undefined?{maxOutputTokens:input.maxOutputTokens}:{}),...(input.voice!==undefined?{voice:input.voice}:{})});
     }
     const purchaseId=id(input.purchaseId);
-    if(name==='helixbox_model_purchase')return request(`/purchases/${purchaseId}/request`,{mandateId:id(input.mandateId)});
     let job=await request(`/purchases/${purchaseId}`);if(job.state==='paid')job=await request(`/purchases/${purchaseId}/resume`,{});
     return artifact(job,workspace);
   }};

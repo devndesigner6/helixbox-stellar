@@ -14,6 +14,7 @@ import { createX402App } from "./x402-app.js";
 import { createPaymentReceiptStore } from "./payment-receipts.js";
 import { createModelApp } from "./model-app.ts";
 import type { StellarPaymentConfig } from './stellar-payment-config.ts';
+import { readStellarModelRuntime } from './stellar-model-runtime.ts';
 import {connectModelPostgres,createModelDatabase,migrateModelSQLite,assertModelDataKey} from './model-database.ts';
 import {createModelCredentials} from './model-credentials.ts';
 import {
@@ -3602,12 +3603,21 @@ async function startManager(): Promise<void> {
       upsertEntitlementStmt.run(credential.passwordHash,credential.code,credential.expiresAt,credential.issuedAt);
     }
   }
+  const stellarModelRuntime = readStellarModelRuntime(process.env, modelStorageVerified);
+  if (stellarModelRuntime) {
+    const supported = await stellarModelRuntime.facilitator.getSupported();
+    if (!supported.kinds.some(kind => kind.network === 'stellar:pubnet' && kind.x402Version === 2 && kind.scheme === 'exact' && kind.extra?.areFeesSponsored === true)) {
+      throw new Error('The facilitator does not advertise sponsored Stellar Mainnet x402 v2 exact');
+    }
+  }
   const modelApp = createModelApp({
     db:modelDatabase,
     apiKey: process.env.OPENROUTER_API_KEY || '',
     dataKey: (process.env.MODEL_DATA_KEY || '').length >= 32 ? process.env.MODEL_DATA_KEY! : '',
-    config: x402PaymentConfig,
-    enabled: false,
+    config: stellarModelRuntime?.config ?? null,
+    facilitator: stellarModelRuntime?.facilitator,
+    maxAmount: stellarModelRuntime?.maxAmount,
+    enabled: Boolean(stellarModelRuntime),
     durable: modelStorageVerified,
     async authenticate(request) {
       const authorization = request.headers.get('authorization');

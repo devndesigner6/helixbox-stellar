@@ -83,7 +83,8 @@ export function createModelStore(input: ModelDatabaseInput, secret: string) {
                 const value = await row(owner, id);
                 if (value.state !== 'quoted' || JSON.parse(value.terms).expiresAt <= Date.now())
                     throw new Error('Purchase is expired or already processing; retrieve its status before paying again');
-                await db.query("UPDATE model_purchases SET fingerprint=?,state='payment_pending',fulfill_first=? WHERE id=? AND owner=?").run(fingerprint,fulfillFirst?1:0, id, owner);
+                const claim = await db.query("UPDATE model_purchases SET fingerprint=?,state='payment_pending',fulfill_first=? WHERE id=? AND owner=? AND state='quoted'").run(fingerprint,fulfillFirst?1:0, id, owner);
+                if (claim.changes !== 1) throw new Error('Purchase is already processing; retrieve its status before paying again');
             });
         },
         async cancelUnsubmitted(owner:string,id:string):Promise<ModelPurchase>{

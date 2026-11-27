@@ -8,3 +8,7 @@ export function stellarSessionAddress(session) {
   }
   throw new Error('MetaMask did not return a Stellar mainnet account');
 }
+
+export function stellarSessionCanSign(session) {
+  return session?.sessionScopes?.['stellar:pubnet']?.methods?.includes('signAuthEntry') === true;
+}

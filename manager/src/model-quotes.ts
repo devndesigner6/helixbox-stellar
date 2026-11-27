@@ -5,6 +5,8 @@ export interface ModelQuoteTerms {
   modelId: string; kind: CatalogModel['kind']; provider: string; amount: string; expiresAt: number;
   markupBps: number; minimumAmount: string;
   maxPrice: Record<string,number>;
+  payment?: {network:'stellar:pubnet'|'stellar:testnet';asset:string;payTo:string};
+  requestedByAgent?: boolean;
   limits: { promptBytes: number; maxOutputTokens?: number; tokenParameter?: string; voice?: string; count?: number; format?: string };
 }
 function rate(value: unknown): bigint {

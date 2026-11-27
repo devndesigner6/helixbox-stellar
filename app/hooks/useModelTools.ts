@@ -6,6 +6,14 @@ import { AppState } from 'react-native';
 interface PrivateState {key:string;purchase:ModelPurchase|null;history:ModelPurchase[];paired:boolean;error:string|null;busy:boolean}
 interface OwnerScope {key:string;revision:number;session:StoredSession}
 const empty=(key:string):PrivateState=>({key,purchase:null,history:[],paired:false,error:null,busy:false});
+async function readPurchase(id:string,password:string) {
+  const purchase=await modelRequest<ModelPurchase>(`/purchases/${id}`,password);
+  if (purchase.terms.requestedByAgent && purchase.state==='quoted' && purchase.terms.expiresAt>Date.now()) {
+    const review=await modelRequest<{prompt:string}>(`/purchases/${id}/review`,password).catch(()=>null);
+    if(review) purchase.reviewPrompt=review.prompt;
+  }
+  return purchase;
+}
 
 export function useModelTools() {
   const {sessionCode,getStoredSession,getPairedSessions}=useConnection();
@@ -25,7 +33,7 @@ export function useModelTools() {
   const recover=useCallback(async(scope:OwnerScope)=>{
     const id=await activeModelPurchase.get(scope.session.sessionCode??'legacy');
     const [purchase,history]=await Promise.all([
-      id?modelRequest<ModelPurchase>(`/purchases/${id}`,scope.session.sessionPassword):Promise.resolve(null),
+      id?readPurchase(id,scope.session.sessionPassword):Promise.resolve(null),
       modelRequest<{purchases:ModelPurchase[]}>('/purchases',scope.session.sessionPassword),
     ]);
     update(scope,{purchase,history:history.purchases});
@@ -46,6 +54,7 @@ export function useModelTools() {
         if(!isCurrent(ticket)||!stored)return;
         const scope={...ticket,session:stored};session.current=scope;
         update(scope,{paired:true});
+        await recover(scope);
       }catch(cause){update(ticket,{error:cause instanceof Error?cause.message:'Purchase recovery failed'});}
     })();
     return()=>{revision.current++;session.current=null;};
@@ -53,7 +62,12 @@ export function useModelTools() {
   useEffect(()=>{void refreshCatalog();},[refreshCatalog]);
   const reload=useCallback(async()=>{
     await refreshCatalog();
-  },[refreshCatalog]);
+    const scope=session.current;
+    if(scope && !locked.current) {
+      try { await recover(scope); }
+      catch(cause) { update(scope,{error:cause instanceof Error?cause.message:'Purchase recovery failed'}); }
+    }
+  },[refreshCatalog,recover,update]);
   useEffect(()=>{
     const listener=AppState.addEventListener('change',state=>{if(state==='active')void reload();});
     return()=>listener.remove();
@@ -76,10 +90,11 @@ export function useModelTools() {
   });
   const pay=()=>act(async scope=>{
     if(!current.purchase)return;
-    update(scope,{purchase:await payForModelCall(current.purchase,scope.session.sessionPassword)});await recover(scope);
+    try { update(scope,{purchase:await payForModelCall(current.purchase,scope.session.sessionPassword,()=>isCurrent(scope))}); }
+    finally { await recover(scope).catch(()=>{}); }
   });
   const open=(id:string)=>act(async scope=>{
-    const job=await modelRequest<ModelPurchase>(`/purchases/${id}`,scope.session.sessionPassword);
+    const job=await readPurchase(id,scope.session.sessionPassword);
     if(!isCurrent(scope))return;
     await activeModelPurchase.set(scope.session.sessionCode??'legacy',id);update(scope,{purchase:job});
   });
@@ -87,5 +102,10 @@ export function useModelTools() {
     if(!current.purchase)return;
     update(scope,{purchase:await modelRequest<ModelPurchase>(`/purchases/${current.purchase.id}/resume`,scope.session.sessionPassword,{})});await recover(scope);
   });
-  return{catalog,purchase:current.purchase,history:current.history,paired:current.paired,error:current.error??catalogError,busy:current.busy||catalogBusy,reload,quote,pay,open,resume};
+  const cancel=()=>act(async scope=>{
+    if(!current.purchase || current.purchase.state!=='quoted')return;
+    update(scope,{purchase:await modelRequest<ModelPurchase>(`/purchases/${current.purchase.id}/cancel`,scope.session.sessionPassword,{})});
+    await recover(scope);
+  });
+  return{catalog,purchase:current.purchase,history:current.history,paired:current.paired,error:current.error??catalogError,busy:current.busy||catalogBusy,reload,quote,pay,open,resume,cancel};
 }

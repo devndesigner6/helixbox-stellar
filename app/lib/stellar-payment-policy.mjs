@@ -15,3 +15,16 @@ export function validateStellarPayment(requirement, quote, now = Date.now()) {
     Number.isInteger(requirement.maxTimeoutSeconds) && requirement.maxTimeoutSeconds > 0 && requirement.maxTimeoutSeconds <= 300 &&
     now + requirement.maxTimeoutSeconds * 1000 <= quote.expiresAt;
 }
+
+export function requireStellarApproval(job, challenge, url, now = Date.now()) {
+  const terms = job?.terms;
+  const payment = terms?.payment;
+  const requirement = challenge?.accepts?.[0];
+  if (job?.state !== 'quoted' || payment?.network !== 'stellar:pubnet' || challenge?.x402Version !== 2 ||
+    challenge.resource?.url !== url || challenge.accepts?.length !== 1 ||
+    requirement?.extra?.memo !== job.id || requirement?.extra?.areFeesSponsored !== true ||
+    !validateStellarPayment(requirement, {...payment,amount:terms.amount,expiresAt:terms.expiresAt},now)) {
+    throw new Error('The Stellar payment request no longer matches the displayed quote. No payment was submitted.');
+  }
+  return requirement;
+}

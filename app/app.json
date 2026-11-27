@@ -29,8 +29,7 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.CAMERA"
       ],
       "package": "xyz.helixbox.stellar",
       "versionCode": 2
@@ -83,6 +82,9 @@
         "unstable_settings": {
           "initialRouteName": "index"
         }
+      },
+      "eas": {
+        "projectId": "2dacb2e0-f0ee-47cf-8f80-cfe055224fa4"
       }
     }
   }

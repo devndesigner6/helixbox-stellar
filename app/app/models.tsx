@@ -1,4 +1,5 @@
 import Header from '@/components/Header';
+import ModelPurchaseResult from '@/components/ModelPurchaseResult';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useModelTools } from '@/hooks/useModelTools';
 import type { ModelKind, ToolModel } from '@/lib/model-tools';
@@ -25,7 +26,7 @@ export default function ModelTools() {
   const muted={...text,color:colors.fg.muted};
   const input={...text,padding:12,borderRadius:10,backgroundColor:colors.bg.raised};
   const button={padding:12,minHeight:44,borderRadius:10,backgroundColor:colors.bg.raised};
-  const canQuote=false;
+  const canQuote=Boolean(tools.catalog?.paymentsEnabled && tools.paired && !tools.busy && consent && prompt.trim());
   const changeKind=(value:ModelKind)=>{setKind(value);setSelected(null);setConsent(false);};
   return <View style={{flex:1,backgroundColor:colors.bg.base}}>
     <Header title="Model tools" colors={colors} onBack={()=>router.back()}/>
@@ -36,7 +37,7 @@ export default function ModelTools() {
       contentContainerStyle={{padding:16,paddingBottom:Math.max(insets.bottom,16),gap:12}}
       ListHeaderComponent={<View style={{gap:12}}>
         <Text style={{...text,fontSize:18,fontFamily:fonts.sans.semibold}}>A model for the task.</Text>
-        <Text style={muted}>Your workspace remains free. Stellar model payments are being integrated and are not available yet.</Text>
+        <Text style={muted}>Your workspace remains free. Paid model calls require a separate MetaMask approval in USDC on Stellar Mainnet.</Text>
         <Text style={muted}>{tools.catalog?.generationStatus??'Fetching the live model catalog…'}</Text>
         {tools.catalog?.warnings.map(warning=><Text key={warning} style={muted}>{warning}</Text>)}
         <View style={{flexDirection:'row',gap:8}}>{(['chat','image','voice'] as ModelKind[]).map(value=>
@@ -79,6 +80,11 @@ export default function ModelTools() {
         <Text numberOfLines={2} style={muted}>{item.description}</Text>
       </Pressable>}
       ListFooterComponent={<View style={{gap:12,paddingTop:16}}>
+        {tools.purchase?<ModelPurchaseResult key={tools.purchase.id} purchase={tools.purchase} busy={tools.busy} paymentsEnabled={tools.catalog?.paymentsEnabled===true}
+          onPay={()=>void tools.pay()} onResume={()=>void tools.resume()} onRefresh={()=>void tools.reload()} onCancel={()=>void tools.cancel()}/>:null}
+        {tools.history.filter(job=>job.id!==tools.purchase?.id).map(job=><Pressable key={job.id} accessibilityRole="button" disabled={tools.busy} style={button} onPress={()=>void tools.open(job.id)}>
+          <Text style={text}>{job.terms.modelId} · {job.state.replace(/_/g,' ')}</Text>
+        </Pressable>)}
         <Pressable accessibilityRole="button" disabled={tools.busy} style={button} onPress={()=>void tools.reload()}><Text style={text}>Refresh catalog</Text></Pressable>
       </View>}
     />
